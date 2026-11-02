@@ -1,0 +1,32 @@
+# Tiene sveglia l'app su Streamlit Community Cloud (che addormenta le app
+# senza visite per 12 ore): ogni 4 ore un browser vero apre l'app.
+# Dal VPS Hetzner non si puo' (Streamlit risponde "source IP address not
+# allowed" agli IP del datacenter, 02/11/2026): qui gira sui runner GitHub.
+name: sveglia-app
+on:
+  schedule:
+    - cron: "10 4,8,12,16,20 * * *"   # UTC -> 05/09/13/17/21 ora italiana (inverno)
+  workflow_dispatch:
+jobs:
+  sveglia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/sveglia
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Diagnostica rete (l'IP del runner e' ammesso?)
+        run: |
+          code=$(curl -sS -o corpo.txt -w '%{http_code}' -A 'Mozilla/5.0' --max-time 60 https://gas-monitor-gtspes3q3h5ry5wp3dj9rn.streamlit.app/ || true)
+          echo "HTTP $code"; head -c 300 corpo.txt; echo
+      - run: pip install -q playwright && playwright install --with-deps chromium
+      - run: python .github/sveglia/sveglia.py
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: errore
+          path: errore.png
+          if-no-files-found: ignore
