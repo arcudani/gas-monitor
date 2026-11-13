@@ -68,6 +68,13 @@ confronto versione prima, altre sessioni editano lo stesso progetto):
   `gas_ricalcola_segnale`, alert utenti, **controllo freschezza** → run `error` + email `[ALERT]`
   interna se una serie è stantia. Log in `task_runs` (CHECK status `success|error`), registrata in
   `task_attesi` → visibile nel Monitor ERP. `?force=1` bypassa gate; `?backfill=…`, `?ricalcola=1`.
+  **Regola email (v19, 13/11/2026)**: una al giorno; per una **fonte ferma** (stessa serie, stesso
+  "ultimo dato") una sola email per episodio + promemoria ogni 7 giorni dalla prima segnalazione —
+  l'episodio si riconosce cercando la chiave `<serie>: ultimo dato <data>` negli errori passati di
+  `task_runs`, quindi **non cambiare quel testo** senza adeguare `primaSegnalazione`. Il run resta
+  comunque `error` (e ritenta fino alle 09:30). La risposta JSON dice cosa ha fatto (`avviso`).
+  Prova senza aspettare il cron: `net.http_post` da SQL con il token del job `gas-monitor-mattina`
+  e `?force=1`, poi leggere `net._http_response`.
 - `gas-monitor-gpr` — SOLO il parsing dell'.xls GPR (~3MB, SheetJS): in un worker separato perché
   nello stesso isolate sforava la memoria; una sub-invocazione dello stesso slug NON isola.
   ⚠️ La fonte GPR è pubblicata **a mano, di norma una volta a settimana**, e gli autori
