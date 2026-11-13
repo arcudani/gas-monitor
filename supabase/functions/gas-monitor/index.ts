@@ -313,7 +313,7 @@ function oraRoma(): { hhmm: number; data: string } {
 // Si prosegue col default meno dannoso:
 //   giaOkOggi -> false: al massimo si rifa' lavoro gia' fatto (le scritture
 //     sono upsert e gli alert utente hanno il dedup giornaliero a DB);
-//   giaErroreOggi -> false: meglio una mail di alert doppia che una persa.
+//   erroriOggi -> []: meglio una mail di alert doppia che una persa.
 async function giaOkOggi(dataRoma: string): Promise<boolean> {
   try {
     const r = await sb(
@@ -326,19 +326,47 @@ async function giaOkOggi(dataRoma: string): Promise<boolean> {
   }
 }
 
-// Un run in errore c'e' gia' stato oggi? Serve a NON ripetere l'email di
+// Testi degli errori gia' registrati oggi. Servono a NON ripetere l'email di
 // alert interna a ogni tentativo del cron (21/08/2026: GPR stantio = 5
-// tentativi = 5 email): si avvisa solo al PRIMO errore del giorno, i
-// successivi restano comunque in task_runs.
-async function giaErroreOggi(dataRoma: string): Promise<boolean> {
+// tentativi = 5 email): si avvisa una volta al giorno, i run successivi
+// restano comunque in task_runs. Storico illeggibile -> [] (meglio una mail
+// doppia che una persa).
+async function erroriOggi(dataRoma: string): Promise<string[]> {
   try {
     const r = await sb(
       `/rest/v1/task_runs?task_id=eq.gas-monitor&status=eq.error` +
-      `&started_at=gte.${dataRoma}T00:00:00%2B02:00&select=id&limit=1`,
+      `&started_at=gte.${dataRoma}T00:00:00%2B02:00&select=error&limit=20`,
     );
-    return ((await r.json()) as unknown[]).length > 0;
+    return ((await r.json()) as { error: string | null }[]).map((x) => x.error ?? "");
   } catch (_e) {
-    return false;
+    return [];
+  }
+}
+
+// Un errore fatto SOLO di fonti ferme: logRun unisce i problemi con " | " e la
+// voce "dati non aggiornati" e' sempre l'ultima, quindi se il testo comincia
+// cosi' non c'e' nient'altro.
+const PREFISSO_FERME = "dati non aggiornati: ";
+const soloFontiFerme = (errore: string) => errore.startsWith(PREFISSO_FERME);
+
+// FONTE FERMA = EPISODIO (13/11/2026): il GPR fermo al 02/11 mandava la stessa
+// email ogni mattina. Un episodio e' "stessa serie, stesso ultimo dato": si
+// avvisa il primo giorno e poi ogni 7 giorni finche' la fonte non riparte.
+// Ritorna la data (YYYY-MM-DD) del primo run in errore che cita la chiave PRIMA
+// di oggi, null se non c'e' (episodio nuovo) o se lo storico non si legge
+// (meglio una mail in piu' che una persa).
+async function primaSegnalazione(chiave: string, dataRoma: string): Promise<string | null> {
+  try {
+    const r = await sb(
+      `/rest/v1/task_runs?task_id=eq.gas-monitor&status=eq.error` +
+      `&error=like.${encodeURIComponent(`*${chiave}*`)}` +
+      `&started_at=lt.${dataRoma}T00:00:00%2B02:00` +
+      `&select=started_at&order=started_at.asc&limit=1`,
+    );
+    const righe = (await r.json()) as { started_at: string }[];
+    return righe.length ? righe[0].started_at.slice(0, 10) : null;
+  } catch (_e) {
+    return null;
   }
 }
 
@@ -457,13 +485,16 @@ Deno.serve(async (req: Request) => {
       "prezzo MGP_GAS": 2, "segnale": 2, "meteo t_media_paniere": 3,
       "stoccaggi riempimento_pct": 3, "lng lng_sendout": 3, "geopolitica gpr": 10,
     };
-    const stantii: string[] = [];
+    const stantii: { chiave: string; testo: string }[] = [];
     try {
       const r = await sb("/rest/v1/rpc/gas_freschezza");
       const righe = (await r.json()) as { serie: string; ultimo: string; giorni_fa: number }[];
       for (const x of righe) {
         const tol = TOLLERANZA[x.serie] ?? 3;
-        if (Number(x.giorni_fa) > tol) stantii.push(`${x.serie}: ultimo dato ${x.ultimo} (${x.giorni_fa} gg fa, tolleranza ${tol})`);
+        if (Number(x.giorni_fa) > tol) {
+          const chiave = `${x.serie}: ultimo dato ${x.ultimo}`;
+          stantii.push({ chiave, testo: `${chiave} (${x.giorni_fa} gg fa, tolleranza ${tol})` });
+        }
       }
       // EE: la funzione generica porta la tolleranza dall'anagrafica (gas_variabili);
       // le serie condivise col gas (meteo, GPR) non vengono ripetute.
@@ -474,24 +505,65 @@ Deno.serve(async (req: Request) => {
       for (const x of righe2) {
         if (x.serie.startsWith("meteo") || x.serie.startsWith("geopolitica")) continue;
         const tol = Number(x.tolleranza ?? 3);
-        if (Number(x.giorni_fa) > tol) stantii.push(`EE ${x.serie}: ultimo dato ${x.ultimo} (${x.giorni_fa} gg fa, tolleranza ${tol})`);
+        if (Number(x.giorni_fa) > tol) {
+          const chiave = `EE ${x.serie}: ultimo dato ${x.ultimo}`;
+          stantii.push({ chiave, testo: `${chiave} (${x.giorni_fa} gg fa, tolleranza ${tol})` });
+        }
       }
     } catch (e) {
       problemi.push(`freschezza: ${(e as Error).message}`.slice(0, 200));
     }
-    if (stantii.length) problemi.push(`dati non aggiornati: ${stantii.join("; ")}`);
+    // Problemi diversi dalle fonti ferme (fetch falliti, ricalcolo, alert...):
+    // quelli si segnalano sempre, il giorno stesso.
+    const altriProblemi = problemi.length > 0;
+    // Fonti ferme: da segnalare solo se l'episodio e' nuovo o se cade il
+    // promemoria settimanale (7, 14, ... giorni dalla prima segnalazione).
+    let fermeDaSegnalare = false;
+    const vociFerme: string[] = [];
+    for (const s of stantii) {
+      const prima = await primaSegnalazione(s.chiave, oggiRoma);
+      const giorni = prima
+        ? Math.round((Date.parse(oggiRoma) - Date.parse(prima)) / 86400000)
+        : 0;
+      if (!prima || (giorni > 0 && giorni % 7 === 0)) fermeDaSegnalare = true;
+      vociFerme.push(prima
+        ? `${s.testo}, gia' segnalato il ${prima.slice(8, 10)}/${prima.slice(5, 7)}`
+        : s.testo);
+    }
+    // Il testo registrato in task_runs resta quello di sempre (primaSegnalazione
+    // lo cerca per chiave); la nota "gia' segnalato" va solo nell'email.
+    const problemiEmail = [...problemi];
+    if (stantii.length) {
+      problemi.push(`${PREFISSO_FERME}${stantii.map((s) => s.testo).join("; ")}`);
+      problemiEmail.push(`${PREFISSO_FERME}${vociFerme.join("; ")}`);
+    }
 
     // task_runs ha un CHECK: gli esiti ammessi sono 'success' | 'error'
     const status = problemi.length ? "error" : "success";
-    // Prima di registrare il run: c'era GIA' un errore oggi? (per il dedup email)
-    const giaAvvisato = problemi.length ? await giaErroreOggi(oggiRoma) : false;
+    // Prima di registrare il run: cosa e' gia' stato registrato oggi? L'email di
+    // oggi e' gia' partita se un run precedente aveva qualcosa da segnalare:
+    // un problema diverso dalle fonti ferme, oppure le stesse fonti ferme in un
+    // giorno in cui vanno segnalate.
+    const precedenti = problemi.length ? await erroriOggi(oggiRoma) : [];
+    const giaAvvisato = precedenti.length > 0 &&
+      (fermeDaSegnalare || precedenti.some((e) => !soloFontiFerme(e)));
+    const daSegnalare = altriProblemi || fermeDaSegnalare;
     await logRun(inizio, status, problemi.length ? problemi.join(" | ") : null);
 
     // Email interna di alert (energia@) se qualcosa non va: chi deve
     // intervenire lo sa subito, senza aprire l'app. Best-effort.
-    // UNA sola email al giorno: solo al primo run in errore.
-    if (problemi.length && !giaAvvisato) await alertInterno(problemi, dettagli);
-    return Response.json({ status, dettagli, problemi });
+    // UNA sola email al giorno, e per una fonte ferma una per episodio piu'
+    // un promemoria ogni 7 giorni.
+    let avviso = "nessuno";
+    if (problemi.length) {
+      if (!daSegnalare) avviso = "non inviato: fonte ferma gia' segnalata";
+      else if (giaAvvisato) avviso = "non inviato: gia' inviato oggi";
+      else {
+        await alertInterno(problemiEmail, dettagli);
+        avviso = "inviato";
+      }
+    }
+    return Response.json({ status, dettagli, problemi, avviso });
   } catch (e) {
     await logRun(inizio, "error", String(e).slice(0, 500));
     return new Response(`errore: ${e}`, { status: 500 });
