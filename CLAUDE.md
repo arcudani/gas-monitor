@@ -23,6 +23,17 @@ verificato nei log; il file in radice delega soltanto), che forza
 reinstallazione e riavvio, poi committa e pusha. Un `git push` nudo va evitato.
 L'URL è cablato come fallback di `GAS_MONITOR_APP_URL` nella config ERP e nella Edge Function alert.
 
+**Sveglia-app (15/12/2026).** Community Cloud addormenta l'app dopo 12 ore senza visite e al
+risveglio il primo utente aspetta 1-2 minuti (e l'ambiente viene ricostruito da zero). La tiene
+sveglia la GitHub Action `.github/workflows/sveglia.yml`: ogni 4 ore un browser Playwright apre
+l'app come una visita nostra (`.github/sveglia/sveglia.py`). Tre cose già pagate: dal VPS non si
+può (Streamlit rifiuta gli IP del datacenter Hetzner); un ping HTTP non conta come visita; l'app
+è servita dentro un **iframe** (`/~/+/`), quindi i controlli Playwright vanno fatti su tutti i
+frame. GitHub **disattiva i workflow schedulati dei repo pubblici dopo 60 giorni senza commit**:
+se l'app torna ad addormentarsi, guardare prima la scheda Actions. Prova in locale:
+`python .github/sveglia/sveglia.py` con un python che abbia Playwright (la venv di App_Offerte).
+Altre app da tenere sveglie: variabile `SVEGLIA_URLS` (elenco separato da virgole).
+
 ## Comandi (dalla cartella `app/`, con il python della venv)
 
 venv: `C:\Code\Gas_Monitor\app\.venv\Scripts\python.exe` (Python 3.12). Su Windows anteporre
@@ -218,6 +229,15 @@ l'utente/Daniele, mai in chat o nei log) + email di benvenuto dal template
 **sempre cc energia@brosconsulenza.com**, password mai nell'email, paragrafo
 Admin solo per ruolo admin). Revoca: flag `attivo=false` in `gas_utenti`,
 non cancellare.
+
+**Nuovo cliente (azienda), sequenza usata il 15/12/2026:** (1) riga in `gas_aziende`
+(`contrattualizzata=true` a lettera d'incarico firmata); (2) riga in `gas_utenti` con
+`azienda_id` ed `email` del referente e `password_hash` NULL: finché la password manca l'utente
+non viene caricato da `auth.load_credentials` e non può entrare; (3) Daniele lancia
+`imposta_pwd.py <Username>` (l'upsert tocca solo hash e ruolo, azienda ed email restano);
+(4) obiettivi di prezzo da Admin → Obiettivi di prezzo (senza obiettivi la pagina Forward mostra
+un avviso neutro, non un errore); (5) bozza di benvenuto. `imposta_pwd.py` da solo NON collega
+l'utente all'azienda. I nomi dei clienti non vanno in questo repo (è pubblico).
 
 ## Gotchas già pagati
 

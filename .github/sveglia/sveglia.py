@@ -1,7 +1,14 @@
-"""Apre le app Streamlit Cloud con un browser vero e aspetta che siano
-renderizzate; se trova la pagina del sonno preme il bottone di risveglio.
-Un ping HTTP non basta (ai client non-browser la piattaforma risponde con
-un redirect alla pagina di login senza toccare l'app)."""
+"""Visita quotidiana "nostra" dell'app su Streamlit Cloud, per non farla
+addormentare: un browser vero apre l'app, aspetta che la pagina di login sia
+renderizzata e resta collegato qualche secondo; se trova la pagina del sonno
+preme il bottone di risveglio.
+
+Un ping HTTP non basta (ai client non-browser la piattaforma risponde con un
+redirect alla pagina di login senza toccare l'app). L'app non sta nel
+documento principale: Streamlit Cloud la serve in un iframe (/~/+/), quindi i
+controlli vanno fatti su TUTTI i frame (verificato il 15/12/2026: cercando solo
+nel documento principale l'app risultava "non renderizzata" anche da sveglia).
+"""
 from __future__ import annotations
 
 import os
@@ -17,6 +24,31 @@ SEL_APP = ", ".join(f'[data-testid="stAppViewContainer"] [data-testid="{t}"]'
                     for t in ("stTextInput", "stForm", "stButton", "stAlert"))
 SEL_SVEGLIA = 'button:has-text("get this app back up")'
 ATTESA_MAX_S = 300
+PERMANENZA_S = 10          # resta collegato: e' la sessione che conta come visita
+
+
+def _conta(page, selettore: str) -> int:
+    """Occorrenze del selettore in tutti i frame (un frame che sta navigando
+    puo' sparire a meta' conteggio: si ignora e si riprova al giro dopo)."""
+    n = 0
+    for frame in page.frames:
+        try:
+            n += frame.locator(selettore).count()
+        except Exception:                                # noqa: BLE001
+            pass
+    return n
+
+
+def _premi_sveglia(page) -> bool:
+    for frame in page.frames:
+        try:
+            bottone = frame.locator(SEL_SVEGLIA)
+            if bottone.count() > 0:
+                bottone.first.click()
+                return True
+        except Exception:                                # noqa: BLE001
+            pass
+    return False
 
 
 def sveglia(page, url: str) -> str:
@@ -24,16 +56,17 @@ def sveglia(page, url: str) -> str:
     page.goto(url, wait_until="domcontentloaded", timeout=60_000)
     premuto = False
     while time.time() - t0 < ATTESA_MAX_S:
-        if page.locator(SEL_APP).count() > 0:
-            stato = "gia' sveglia" if time.time() - t0 < 20 and not premuto else "risvegliata"
-            return f"{stato} in {time.time() - t0:.0f}s"
-        if not premuto and page.locator(SEL_SVEGLIA).count() > 0:
-            page.locator(SEL_SVEGLIA).first.click()
-            premuto = True
+        if _conta(page, SEL_APP) > 0:
+            dt = time.time() - t0
+            stato = "gia' sveglia" if dt < 40 and not premuto else "risvegliata"
+            page.wait_for_timeout(PERMANENZA_S * 1000)
+            return f"{stato} in {dt:.0f}s"
+        if not premuto:
+            premuto = _premi_sveglia(page)
         page.wait_for_timeout(5_000)
     page.screenshot(path="errore.png", full_page=True)
-    testo = page.inner_text("body")[:300].replace("\n", " | ")
-    raise RuntimeError(f"app non renderizzata entro {ATTESA_MAX_S}s: {url} — pagina: {testo}")
+    frame_visti = " | ".join(f.url[:80] for f in page.frames)
+    raise RuntimeError(f"app non renderizzata entro {ATTESA_MAX_S}s: {url} - frame: {frame_visti}")
 
 
 def main() -> int:

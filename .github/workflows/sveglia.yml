@@ -1,7 +1,13 @@
 # Tiene sveglia l'app su Streamlit Community Cloud (che addormenta le app
-# senza visite per 12 ore): ogni 4 ore un browser vero apre l'app.
+# senza visite per 12 ore): ogni 4 ore un browser vero apre l'app, come una
+# visita nostra. Ogni 4 ore e non una volta al giorno: con una visita sola
+# l'app si riaddormenterebbe 12 ore dopo, cioe' di notte, e il primo cliente
+# del mattino la troverebbe ferma.
 # Dal VPS Hetzner non si puo' (Streamlit risponde "source IP address not
 # allowed" agli IP del datacenter, 02/11/2026): qui gira sui runner GitHub.
+# ATTENZIONE: GitHub disattiva da solo i workflow schedulati dei repo pubblici
+# dopo 60 giorni senza commit; un qualsiasi push li riattiva (o il bottone
+# "Enable workflow" nella scheda Actions).
 name: sveglia-app
 on:
   schedule:
