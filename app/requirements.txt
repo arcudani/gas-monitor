@@ -9,4 +9,4 @@ altair>=5.3                     # grafici dashboard
 openpyxl>=3.1                   # export Excel (RF-05)
 reportlab>=4.0                  # export PDF (RF-05)
 
-# deploy 15/12/2026 10:49 — sveglia-app anche per Offerte (riga che forza il riavvio su Streamlit Cloud)
+# deploy 15/12/2026 10:59 — sveglia-app anche per Offerte (riga che forza il riavvio su Streamlit Cloud)
