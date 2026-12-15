@@ -40,29 +40,42 @@ def test_pagina_renderizza() -> None:
     assert not at.exception, [str(e.value) for e in at.exception]
     testo = " ".join(m.value for m in at.markdown) + " ".join(
         h.value for h in at.subheader)
-    assert "Indirizzo email" in testo and "Nuova soglia" in testo
+    assert "Indirizzo email" in testo and "Nuovo avviso" in testo
     print("OK - pagina Alert renderizza per l'utente")
 
 
-def test_campi_seguono_la_grandezza() -> None:
-    """Cambiando grandezza il campo della soglia deve cambiare subito (15/12/2026:
-    dentro un st.form restava quello del segnale e la soglia salvata era il minimo)."""
+def test_campi_seguono_la_scelta() -> None:
+    """Cambiando la scelta in alto i campi sotto devono cambiare subito (15/12/2026:
+    dentro un st.form restavano quelli del segnale e la soglia salvata era il minimo)."""
     at = AppTest.from_file("moduli/alert.py", default_timeout=60)
     at.session_state["utente_autenticato"] = UTENTE
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    menu = {s.label: s for s in at.selectbox}
-    assert "Livello" in menu, list(menu)
-    assert "raggiunge almeno" in menu["Condizione"].options, menu["Condizione"].options
-    menu["Grandezza"].select_index(2).run()          # 0 segnale, 1 scenario, 2 prezzo
-    menu = {s.label: s for s in at.selectbox}
-    assert "sale sopra" in menu["Condizione"].options, menu["Condizione"].options
+    scelte = {b.label: b for b in at.button_group}
+    assert "Su cosa vuoi essere avvisato?" in scelte, list(scelte)
+    assert scelte["Su cosa vuoi essere avvisato?"].value == "segnale"
+    # segnale: cinque gradini con i nomi del termometro, ognuno con la sua spiegazione
+    gradini = [r for r in at.radio if "gradino" in r.label.lower()]
+    assert len(gradini) == 1, [r.label for r in at.radio]
+    assert gradini[0].options[:5] and len(gradini[0].options) == 5, gradini[0].options
+    assert any("Fixing" in o for o in gradini[0].options), gradini[0].options
+    assert "sale almeno a" in " ".join(m.value for m in at.info), [m.value for m in at.info]
+    assert not [n for n in at.number_input if n.label.startswith(("Prezzo", "Valore"))]
+    # prezzo: sparisce il gradino, compare il campo del prezzo che parte dall'ultimo valore
+    scelte["Su cosa vuoi essere avvisato?"].set_value("prezzo").run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    assert "Livello" not in [s.label for s in at.selectbox]
-    soglie = [n for n in at.number_input if n.label.startswith("Soglia")]
-    assert len(soglie) == 1, [n.label for n in at.number_input]
-    assert soglie[0].value > 0, "la soglia deve partire dall'ultimo valore, non da zero"
-    print(f"OK - i campi seguono la grandezza (soglia prezzo parte da {soglie[0].value:g})")
+    assert not [r for r in at.radio if "gradino" in r.label.lower()]
+    prezzi = [n for n in at.number_input if n.label.startswith("Prezzo")]
+    assert len(prezzi) == 1, [n.label for n in at.number_input]
+    assert prezzi[0].value > 0, "il prezzo deve partire dall'ultimo valore, non da zero"
+    assert "scende sotto" in " ".join(m.value for m in at.info), [m.value for m in at.info]
+    # altri indicatori: compare il menu con scenario e variabili
+    {b.label: b for b in at.button_group}["Su cosa vuoi essere avvisato?"].set_value(
+        "altro").run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert "Quale indicatore?" in [s.label for s in at.selectbox]
+    assert len([n for n in at.number_input if n.label.startswith("Valore")]) == 1
+    print(f"OK - i campi seguono la scelta (il prezzo parte da {prezzi[0].value:g})")
 
 
 def test_ciclo_regola_su_db() -> None:
@@ -94,7 +107,7 @@ if __name__ == "__main__":
         sys.exit(0)
     try:
         test_pagina_renderizza()
-        test_campi_seguono_la_grandezza()
+        test_campi_seguono_la_scelta()
         test_ciclo_regola_su_db()
     except AssertionError as e:
         _pulisci()

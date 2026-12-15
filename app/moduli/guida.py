@@ -20,7 +20,7 @@ with tab_cosa:
 ### A cosa serve
 L'**Energy Market Monitor** aiuta a individuare le **finestre favorevoli per fissare il prezzo del gas e dell'energia elettrica**
 (fixing su contratti annuali, tranche di approvvigionamento). Ogni mattina alle 06:30 aggiorna i dati,
-ricalcola il segnale e, se hai impostato soglie, ti manda un'email.
+ricalcola il segnale e, se hai impostato avvisi, ti manda un'email.
 
 ### Tre domande, tre indicatori
 | Indicatore | Domanda | Come si legge |
@@ -65,7 +65,7 @@ la Dashboard lo segnala. I pesi e le soglie dell'elettrico hanno una taratura pr
 ### Le pagine
 - **Dashboard** — la situazione di oggi e lo storico.
 - **Dettaglio** — ogni variabile con il suo storico, il confronto pluriennale e il punteggio.
-- **Alert** — le tue soglie email.
+- **Alert** — i tuoi avvisi email.
 - **Export** — snapshot PDF e serie storiche Excel.
 - **Admin** (solo amministratori) — parametri del segnale e stato della pipeline.
 """)
@@ -144,34 +144,38 @@ del mattino successivo li rivede — ogni numero mostrato è il **miglior dato d
 with tab_alert:
     st.markdown("""
 ### Come funzionano
-Ogni mattina, dopo l'aggiornamento dei dati, il sistema confronta il valore del giorno con le soglie che hai
-impostato. Se una o più soglie sono raggiunte ricevi **una sola email** con:
+Ogni mattina, dopo l'aggiornamento dei dati, il sistema confronta il dato del giorno con gli avvisi che hai
+impostato. Se uno o più avvisi scattano ricevi **una sola email** con:
 - la **situazione di oggi** (scenario, prezzo con i confronti ai trend, livello del segnale e testo);
-- la tabella delle soglie raggiunte (grandezza, valore, condizione).
+- la tabella degli avvisi scattati (indicatore, valore, condizione).
 
-### Impostare una soglia (pagina Alert)
+### Impostare un avviso (pagina Alert)
 1. **Indirizzo email** — inseriscilo e salva. Senza email non ricevi notifiche.
-2. **Nuova soglia** — scegli:
-   - la **grandezza**: *livello del segnale* (consigliata), scenario, prezzo, stoccaggi, temperatura, LNG, GPR;
-   - la **condizione**: *sale sopra* / *scende sotto* (per il segnale: *raggiunge almeno*);
-   - il **valore** (per il segnale scegli un livello: es. *3 · minimo di periodo / segnale iniziale*
-     = avvisami quando il livello del giorno è almeno 3)). Per le altre grandezze il campo parte
-     dall'ultimo valore disponibile, e sotto i campi una frase riassume la regola che stai creando;
-   - la **pausa** in giorni: dopo un invio, la stessa soglia tace per quel numero di giorni.
-3. **Le tue soglie** — per ognuna vedi stato, pausa e ultimo invio; ⏯ sospende/riattiva, 🗑 elimina.
+2. **Nuovo avviso** — scegli su cosa vuoi essere avvisato:
+   - **Segnale di fixing** (consigliato): è l'indicatore principale della Dashboard. Scegli se vuoi sapere
+     quando *sale almeno a* un gradino (si apre un momento favorevole) o quando *scende sotto* un gradino
+     (il momento favorevole è finito), poi il gradino. I gradini sono gli stessi del termometro *Forza del
+     segnale*: Osservare · Occasione · Primo segnale · Fixing · Finestra ampia, ognuno con la sua spiegazione;
+   - **Prezzo**: scegli *scende sotto* o *sale sopra* e il valore; il campo parte dall'ultimo prezzo disponibile;
+   - **Altri indicatori**: scenario, stoccaggi, temperatura, LNG, GPR, con la stessa logica del prezzo.
+   - Infine i **giorni di silenzio**: dopo un'email lo stesso avviso non viene ripetuto per quel numero di giorni.
+   Il riquadro **In pratica** riassume l'avviso in una frase e dice se, con l'ultimo dato, scatterebbe già.
+3. **I tuoi avvisi** — per ognuno vedi stato, giorni di silenzio e ultimo invio; puoi sospenderlo, riattivarlo
+   o eliminarlo.
 
 ### Esempi utili
-| Obiettivo | Soglia |
+| Obiettivo | Avviso |
 |---|---|
-| "Avvisami quando c'è un'occasione, anche tattica" | Livello del segnale *raggiunge almeno* **2** |
-| "Solo quando è una finestra vera" | Livello del segnale *raggiunge almeno* **4 · segnale di fixing** |
+| "Avvisami quando c'è un'occasione, anche tattica" | Segnale di fixing *sale almeno a* **Occasione** |
+| "Solo quando è una finestra vera" | Segnale di fixing *sale almeno a* **Fixing** |
+| "Dimmi quando la finestra si è chiusa" | Segnale di fixing *scende sotto* **Primo segnale** |
 | "Se il prezzo scende sotto 45 €/MWh" | Prezzo MGP-GAS *scende sotto* **45** |
-| "Se gli stoccaggi vanno sotto l'80%" | Riempimento stoccaggi *scende sotto* **80** |
+| "Se gli stoccaggi vanno sotto l'80%" | Altri indicatori, Stoccaggi IT *scende sotto* **80** |
 
 ### Regole anti-rumore
-- Una soglia già notificata per lo stesso giorno **non viene rinviata**.
-- Dopo un invio la soglia tace per i giorni di **pausa** (default 7).
-- Più soglie raggiunte lo stesso giorno = **una** email.
+- Un avviso già notificato per lo stesso giorno **non viene rinviato**.
+- Dopo un invio l'avviso tace per i **giorni di silenzio** (default 7).
+- Più avvisi scattati lo stesso giorno = **una** email.
 """)
 
 # =============================================================================

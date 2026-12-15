@@ -248,7 +248,7 @@ l'utente all'azienda. I nomi dei clienti non vanno in questo repo (è pubblico).
   menu troncati e illeggibili. Un nuovo stile per i form va sempre limitato con una key.
 - **Campi che dipendono da un altro campo NON vanno in `st.form`**: dentro un form il cambio di un
   menu non rilancia lo script. In Alert la soglia restava quella del segnale e al salvataggio valeva
-  il minimo (per questo la "Nuova soglia" è fatta di widget normali, azzerati cambiando la key).
+  il minimo (per questo il "Nuovo avviso" è fatto di widget normali, azzerati cambiando la key).
 - **Anteprima locale di una pagina senza login**: shell temporanea in `app/` che imposta
   `st.session_state["utente_autenticato"]`, sostituisce `db.connect` con una finta per le scritture e
   chiama `st.navigation(...)`/`pg.run()`. Va cancellata a fine prova, mai committata.
