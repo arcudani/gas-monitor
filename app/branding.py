@@ -118,18 +118,23 @@ BROS_CSS = """
     .stLinkButton > a[kind="primary"]:hover { background-color: var(--bros-red-dark) !important; }
     .stButton > button[kind="secondary"] { border-radius: 10px !important; border-color: var(--slate-200) !important; }
 
-    /* === Form di login come card centrata === */
-    [data-testid="stForm"] {
+    /* === Form di login come card centrata ===
+       SOLO il login (container key="gm_login" in auth.require_login). Fino al 15/12/2026 la
+       regola era su ogni stForm: tutti i form dell'app (Alert, Admin) finivano strizzati a
+       430px, con menu e campi illeggibili. */
+    .st-key-gm_login [data-testid="stForm"] {
         max-width: 430px; margin: 0.6rem auto 0; padding: 1.7rem 1.8rem 1.3rem;
         background: #ffffff; border: 1px solid var(--slate-200); border-radius: var(--radius-lg);
         box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 18px 44px rgba(192,0,0,.08);
     }
-    [data-testid="stForm"] h3 { margin-top: 0 !important; color: var(--slate-900) !important; }
-    [data-testid="stForm"] .stButton > button {
+    .st-key-gm_login [data-testid="stForm"] h3 { margin-top: 0 !important; color: var(--slate-900) !important; }
+    .st-key-gm_login [data-testid="stForm"] .stButton > button {
         width: 100%; background: var(--bros-red) !important; color: #fff !important; border: none !important;
         font-weight: 700 !important; border-radius: 10px !important; padding: .6rem 0 !important; margin-top: .4rem;
     }
-    [data-testid="stForm"] .stButton > button:hover { background: var(--bros-red-dark) !important; }
+    .st-key-gm_login [data-testid="stForm"] .stButton > button:hover { background: var(--bros-red-dark) !important; }
+    /* form dentro una card "panel_": niente bordo ne' padding propri (la card e' il contenitore) */
+    div[class*="st-key-panel_"] [data-testid="stForm"] { border: none !important; padding: 0 !important; }
     [data-testid="stTextInput"] input { border-radius: 10px !important; }
 
     /* === Hero della Home === */
@@ -477,7 +482,7 @@ def render_login_hero() -> None:
         # 3.2rem: la barra di Streamlit (Cloud: Share/GitHub) e' un overlay di ~3rem,
         # con meno il logo finisce tagliato sotto (visto il 21/08/2026)
         "<style>.block-container{padding-top:3.2rem !important}"
-        "[data-testid='stForm']{margin-top:.2rem !important; padding-top:1.1rem !important}</style>"
+        ".st-key-gm_login [data-testid='stForm']{margin-top:.2rem !important; padding-top:1.1rem !important}</style>"
         f"{logo_html}"
         "<div style='text-align:center; margin-top:4px;'>"
         "<div style='font-size:1.5rem; font-weight:800; color:#C00000; line-height:1.1; letter-spacing:-.02em;'>"

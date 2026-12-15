@@ -63,6 +63,24 @@ def _utente_row():
     return rows[0] if rows else None
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _valori_oggi(com: str) -> dict:
+    """Ultimo valore di scenario, prezzo e variabili: serve da punto di partenza
+    per la soglia (prima il campo partiva da 0, soglia senza senso). Se la
+    lettura fallisce si torna al minimo: e' solo un aiuto alla compilazione."""
+    out: dict = {}
+    try:
+        r = db.query("SELECT scenario, prezzo FROM public.gas_segnale "
+                     "WHERE commodity = %s ORDER BY data DESC LIMIT 1", (com,))
+        if r:
+            out["scenario"], out["prezzo"] = r[0]
+        for var, val in db.query(*commodity.sql_ultimi_valori(com)):
+            out[var] = val
+    except Exception:                                    # noqa: BLE001
+        pass
+    return {k: float(v) for k, v in out.items() if v is not None}
+
+
 def _regole(uid: int) -> pd.DataFrame:
     rows = db.query(
         "SELECT a.id, a.grandezza, a.condizione, a.soglia, a.attivo, a.cooldown_gg, "
@@ -90,55 +108,82 @@ uid, email_att = int(u[0]), (u[1] or "")
 # Email di destinazione (unica per utente, vale per tutte le commodity)
 # =============================================================================
 st.subheader("Indirizzo email")
-with st.form("form_email", border=False):
-    c1, c2 = st.columns([3, 1])
-    nuova = c1.text_input("Le notifiche arrivano a", value=email_att,
-                          placeholder="nome@azienda.it",
-                          label_visibility="collapsed")
-    if c2.form_submit_button("Salva email", width="stretch"):
-        nuova = nuova.strip()
-        if nuova and ("@" not in nuova or "." not in nuova.split("@")[-1]):
-            st.error("Indirizzo email non valido.")
-        else:
-            with db.connect() as conn:
-                conn.execute(
-                    "UPDATE public.gas_utenti SET email=%s, updated_at=now() WHERE id=%s",
-                    (nuova, uid))
-                conn.commit()
-            st.success("Email aggiornata." if nuova else
-                       "Email rimossa: non riceverai notifiche.")
-            st.rerun()
+with st.container(border=True, key="panel_alert_email"):
+    with st.form("form_email", border=False):
+        c1, c2 = st.columns([4, 1], vertical_alignment="bottom")
+        nuova = c1.text_input("Le notifiche arrivano a", value=email_att,
+                              placeholder="nome@azienda.it")
+        if c2.form_submit_button("Salva", width="stretch"):
+            nuova = nuova.strip()
+            if nuova and ("@" not in nuova or "." not in nuova.split("@")[-1]):
+                st.error("Indirizzo email non valido.")
+            else:
+                with db.connect() as conn:
+                    conn.execute(
+                        "UPDATE public.gas_utenti SET email=%s, updated_at=now() WHERE id=%s",
+                        (nuova, uid))
+                    conn.commit()
+                st.session_state["_alert_flash"] = ("Email aggiornata." if nuova else
+                                                    "Email rimossa: non riceverai notifiche.")
+                st.rerun()
 if not email_att:
     st.info("ℹ️ Inserisci un indirizzo email per ricevere le notifiche.")
 
 # =============================================================================
 # Nuova regola
 # =============================================================================
+# NIENTE st.form qui (15/12/2026): dentro un form il cambio di grandezza non
+# rilancia lo script, quindi il campo della soglia restava quello del segnale
+# e al salvataggio la soglia valeva il minimo. I campi stanno su due righe
+# larghe perche' le voci dei menu sono lunghe e in colonne strette si troncano.
 st.subheader(f"Nuova soglia · {INFO['nome'].lower()}")
+if _msg := st.session_state.pop("_alert_flash", None):
+    st.success(_msg)
 _scelte = [k for k in GRANDEZZE if k != "indice"]
-with st.form("form_nuova", clear_on_submit=True, border=False):
-    c1, c2, c3, c4 = st.columns([3, 2, 2, 1.2])
-    g = c1.selectbox("Grandezza", _scelte, format_func=lambda k: GRANDEZZE[k][0])
-    cond = c2.selectbox("Condizione", list(COND), format_func=lambda k: COND[k])
-    _, udm, vmin, vmax, step = GRANDEZZE[g]
+_n = st.session_state.setdefault("_alert_n", 0)   # cambia a ogni aggiunta: azzera i campi
+with st.container(border=True, key="panel_alert_nuova"):
+    r1a, r1b = st.columns([3, 2])
+    g = r1a.selectbox("Grandezza", _scelte, format_func=lambda k: GRANDEZZE[k][0],
+                      key=f"al_g_{_n}")
+    nome_g, udm, vmin, vmax, step = GRANDEZZE[g]
+    _cond = COND_SEGNALE if g == "segnale" else COND
+    # chiave diversa per il segnale: le etichette cambiano ("raggiunge almeno")
+    # e con la stessa chiave il menu resterebbe con quelle vecchie
+    cond = r1b.selectbox("Condizione", list(_cond), format_func=lambda k: _cond[k],
+                         key=f"al_c_{'seg' if g == 'segnale' else 'var'}_{_n}")
+    r2a, r2b = st.columns([3, 2])
     if g == "segnale":
-        soglia = float(c3.selectbox("Livello", list(LIVELLI), index=3,
-                                    format_func=lambda k: f"{k} · {LIVELLI[k]}"))
+        soglia = float(r2a.selectbox("Livello", list(LIVELLI), index=3,
+                                     format_func=lambda k: f"{k} · {LIVELLI[k]}",
+                                     key=f"al_l_{_n}"))
+        soglia_txt = f"\"{LIVELLI[int(soglia)]}\""
+        oggi_txt = ""
     else:
-        soglia = c3.number_input(f"Soglia {udm}".strip(), min_value=vmin,
-                                 max_value=vmax, value=vmin, step=step)
-    cooldown = c4.number_input("Pausa (gg)", min_value=1, max_value=60, value=7,
-                               help="Giorni minimi tra due email della stessa soglia")
-    st.caption("Per il **segnale** la condizione \"raggiunge almeno\" scatta quando il livello "
-               "del giorno è pari o superiore a quello scelto (es. 3 = da *segnale iniziale* in su).")
-    if st.form_submit_button("➕ Aggiungi", type="primary"):
+        oggi = _valori_oggi(COM).get(g)
+        partenza = vmin if oggi is None else min(vmax, max(vmin, round(oggi / step) * step))
+        soglia = r2a.number_input(f"Soglia ({udm})" if udm else "Soglia", min_value=vmin,
+                                  max_value=vmax, value=partenza, step=step,
+                                  key=f"al_s_{g}_{_n}")
+        soglia_txt = f"{float(soglia):g}".replace(".", ",") + (f" {udm}" if udm else "")
+        oggi_txt = ("" if oggi is None else
+                    " Ultimo valore: **" + f"{oggi:.1f}".replace(".", ",")
+                    + (f" {udm}" if udm else "") + "**.")
+    cooldown = r2b.number_input("Pausa (giorni)", min_value=1, max_value=60, value=7,
+                                help="Giorni minimi tra due email della stessa soglia",
+                                key=f"al_p_{_n}")
+    st.caption(f"Riceverai un'email quando **{nome_g}** {_cond[cond]} **{soglia_txt}**; "
+               f"dopo un invio questa soglia tace per {int(cooldown)} giorni.{oggi_txt}"
+               + (" Per il segnale, \"raggiunge almeno\" scatta quando il livello del giorno "
+                  "è pari o superiore a quello scelto." if g == "segnale" else ""))
+    if st.button("➕ Aggiungi soglia", type="primary", key="al_aggiungi"):
         with db.connect() as conn:
             conn.execute(
                 "INSERT INTO public.gas_alert "
                 "(utente_id, commodity, grandezza, condizione, soglia, cooldown_gg) "
                 "VALUES (%s,%s,%s,%s,%s,%s)", (uid, COM, g, cond, soglia, cooldown))
             conn.commit()
-        st.success("Soglia aggiunta.")
+        st.session_state["_alert_flash"] = "Soglia aggiunta."
+        st.session_state["_alert_n"] = _n + 1
         st.rerun()
 
 # =============================================================================

@@ -155,7 +155,8 @@ impostato. Se una o più soglie sono raggiunte ricevi **una sola email** con:
    - la **grandezza**: *livello del segnale* (consigliata), scenario, prezzo, stoccaggi, temperatura, LNG, GPR;
    - la **condizione**: *sale sopra* / *scende sotto* (per il segnale: *raggiunge almeno*);
    - il **valore** (per il segnale scegli un livello: es. *3 · minimo di periodo / segnale iniziale*
-     = avvisami quando il livello del giorno è almeno 3);
+     = avvisami quando il livello del giorno è almeno 3)). Per le altre grandezze il campo parte
+     dall'ultimo valore disponibile, e sotto i campi una frase riassume la regola che stai creando;
    - la **pausa** in giorni: dopo un invio, la stessa soglia tace per quel numero di giorni.
 3. **Le tue soglie** — per ognuna vedi stato, pausa e ultimo invio; ⏯ sospende/riattiva, 🗑 elimina.
 

@@ -88,7 +88,10 @@ def require_login() -> str:
         st.stop()
 
     if not st.session_state.get("authentication_status"):
-        authenticator.login(location="main")
+        # key="gm_login": aggancio del CSS della card di login (branding.py),
+        # che cosi' non tocca gli altri form dell'app.
+        with st.container(key="gm_login"):
+            authenticator.login(location="main")
 
     status = st.session_state.get("authentication_status")
     if status is False:

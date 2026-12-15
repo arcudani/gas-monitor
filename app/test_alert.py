@@ -44,6 +44,27 @@ def test_pagina_renderizza() -> None:
     print("OK - pagina Alert renderizza per l'utente")
 
 
+def test_campi_seguono_la_grandezza() -> None:
+    """Cambiando grandezza il campo della soglia deve cambiare subito (15/12/2026:
+    dentro un st.form restava quello del segnale e la soglia salvata era il minimo)."""
+    at = AppTest.from_file("moduli/alert.py", default_timeout=60)
+    at.session_state["utente_autenticato"] = UTENTE
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    menu = {s.label: s for s in at.selectbox}
+    assert "Livello" in menu, list(menu)
+    assert "raggiunge almeno" in menu["Condizione"].options, menu["Condizione"].options
+    menu["Grandezza"].select_index(2).run()          # 0 segnale, 1 scenario, 2 prezzo
+    menu = {s.label: s for s in at.selectbox}
+    assert "sale sopra" in menu["Condizione"].options, menu["Condizione"].options
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert "Livello" not in [s.label for s in at.selectbox]
+    soglie = [n for n in at.number_input if n.label.startswith("Soglia")]
+    assert len(soglie) == 1, [n.label for n in at.number_input]
+    assert soglie[0].value > 0, "la soglia deve partire dall'ultimo valore, non da zero"
+    print(f"OK - i campi seguono la grandezza (soglia prezzo parte da {soglie[0].value:g})")
+
+
 def test_ciclo_regola_su_db() -> None:
     # Il form AppTest e' fragile con number_input dinamici: il ciclo di
     # vita si verifica sulle stesse query che usano i bottoni della pagina.
@@ -73,6 +94,7 @@ if __name__ == "__main__":
         sys.exit(0)
     try:
         test_pagina_renderizza()
+        test_campi_seguono_la_grandezza()
         test_ciclo_regola_su_db()
     except AssertionError as e:
         _pulisci()
