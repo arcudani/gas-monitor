@@ -32,7 +32,9 @@ può (Streamlit rifiuta gli IP del datacenter Hetzner); un ping HTTP non conta c
 frame. GitHub **disattiva i workflow schedulati dei repo pubblici dopo 60 giorni senza commit**:
 se l'app torna ad addormentarsi, guardare prima la scheda Actions. Prova in locale:
 `python .github/sveglia/sveglia.py` con un python che abbia Playwright (la venv di App_Offerte).
-Altre app da tenere sveglie: variabile `SVEGLIA_URLS` (elenco separato da virgole).
+Le app coperte sono in `SVEGLIA_URLS` nel workflow (elenco separato da virgole): Energy Market
+Monitor e web app Offerte. L'ERP NO: è un'app privata di Streamlit e a un visitatore anonimo
+risponde "You do not have access", quindi la visita automatica non la raggiunge.
 
 ## Comandi (dalla cartella `app/`, con il python della venv)
 

@@ -16,7 +16,13 @@ on:
 jobs:
   sveglia:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
+    env:
+      # App tenute sveglie (separate da virgola). Solo app raggiungibili senza
+      # login a Streamlit: l'ERP e' un'app privata e a un browser anonimo
+      # risponde "You do not have access" (provato il 15/12/2026), quindi qui
+      # non puo' stare finche' resta privata.
+      SVEGLIA_URLS: "https://gas-monitor-gtspes3q3h5ry5wp3dj9rn.streamlit.app,https://app-offerte-u69fqgrdxfkozqwlwn3rry.streamlit.app"
     steps:
       - uses: actions/checkout@v4
         with:
